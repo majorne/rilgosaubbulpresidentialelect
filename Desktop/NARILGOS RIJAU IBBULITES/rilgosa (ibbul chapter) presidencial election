@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Narrilgos Poll - Test Suite</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background-image: url('logo background.jpg'); background-size: 50%; background-repeat: no-repeat; background-attachment: fixed; background-position: center; min-height: 100vh; opacity: 0.5; }
+    .test-section { margin: 20px 0; padding: 10px; border: 1px solid hsl(0, 0%, 80%); }
+    .pass { color: green; font-weight: bold; }
+    .fail { color: red; font-weight: bold; }
+    .test-result { margin: 5px 0; }
+    #credit-footer { position: fixed; bottom: 10px; right: 10px; color: red; font-weight: bold; font-size: 14px; z-index: 999; }
+  </style>
+</head>
+<body>
+  <h1>Narrilgos (Ibbul Chapter) Poll - Test Suite</h1>
+
+  <!-- Authentication section -->
+  <div class="test-section" id="auth-section">
+    <h2>Register / Login</h2>
+    <div id="register-form">
+      <h3>Register</h3>
+      <input type="text" id="reg-username" placeholder="Username" /> <br/>
+      <input type="text" id="reg-matric" placeholder="Matric number" /> <br/>
+      <input type="password" id="reg-password" placeholder="Password" /> <br/>
+      <button id="btn-register">Register</button>
+      <p id="reg-msg" style="color:red;"></p>
+    </div>
+    <div id="login-form" style="margin-top:10px;">
+      <h3>Login</h3>
+      <input type="text" id="login-matric" placeholder="Matric number" /> <br/>
+      <input type="password" id="login-password" placeholder="Password" /> <br/>
+      <button id="btn-login">Login</button>
+      <p id="login-msg" style="color:red;"></p>
+    </div>
+    <p id="current-user" style="font-weight:bold;"></p>
+  </div>
+
+  <!-- admin panel -->
+  <div id="admin-panel" style="display:none; position:fixed; top:10px; right:10px; padding:10px; border:1px solid #999; background:blue; z-index:1000;">
+    <h2>Admin Panel</h2>
+    <div id="admin-results"></div>
+    <h3>Voters</h3>
+    <ul id="voter-list"></ul>
+  </div>
+
+  <!-- Embed the actual poll for live testing -->
+  <div class="test-section" id="poll-section" style="display:none;">
+    <h2>Live Poll</h2>
+    <button id="vote-abdulrahman-major">Abdulrahman Major</button>
+    <button id="vote-usman-salai">Usman Salai</button>
+    <button id="vote-abbaty-lambijo">Abbaty Lambijo</button>
+    <p id="vote-msg" style="color:blue;"></p>
+
+    <!-- results only visible to admin -->
+    <div id="results">
+      <h3>Votes</h3>
+      <p>Abdulrahman Major: <span id="count-abdulrahman-major">0</span></p>
+      <p>Usman Salai: <span id="count-usman-salai">0</span></p>
+      <p>Abbaty Lambijo: <span id="count-abbaty-lambijo">0</span></p>
+    </div>
+
+    <h2>Test Results</h2>
+    <div id="test-output"></div>
+  </div>
+
+  <script>
+    // ============= AUTHENTICATION + POLL LOGIC =============
+    const STORAGE_KEY = 'narrilgos_users';
+    let currentUser = null; // { username, matric }
+
+    function loadUsers() {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    }
+    function saveUsers(users) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(users));
+    }
+
+    function registerUser(username, matric, password) {
+      const users = loadUsers();
+      if (!username || !matric || !password) throw 'Please fill all fields';
+      if (!matric.includes('/')) throw 'Matric number must contain a slash (e.g., CSC/2024)';
+      if (users[matric]) throw 'Matric number already registered';
+      users[matric] = { username, password, voted: false, role: 'voter' }; // password stored plain for demo
+      saveUsers(users);
+    }
+
+    function loginUser(matric, password) {
+      const users = loadUsers();
+      if (users[matric] && users[matric].password === password) {
+        currentUser = { username: users[matric].username, matric, voted: users[matric].voted };
+        return true;
+      }
+      return false;
+    }
+
+    function updateAuthDisplay() {
+      const cur = document.getElementById('current-user');
+      const pollSec = document.getElementById('poll-section');
+      const voteMsg = document.getElementById('vote-msg');
+      if (currentUser) {
+        cur.textContent = 'Logged in as: ' + currentUser.username + ' (' + currentUser.matric + ')';
+        pollSec.style.display = '';
+        if (currentUser.voted) voteMsg.textContent = 'You have already voted.';
+        else voteMsg.textContent = '';
+      } else {
+        cur.textContent = '';
+        pollSec.style.display = 'none';
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('btn-register').addEventListener('click', () => {
+        try {
+          const u = document.getElementById('reg-username').value.trim();
+          const m = document.getElementById('reg-matric').value.trim();
+          const p = document.getElementById('reg-password').value;
+          registerUser(u, m, p);
+          document.getElementById('reg-msg').textContent = 'Registered! Please login.';
+        } catch (e) {
+          document.getElementById('reg-msg').textContent = e;
+        }
+      });
+      document.getElementById('btn-login').addEventListener('click', () => {
+        const m = document.getElementById('login-matric').value.trim();
+        const p = document.getElementById('login-password').value;
+        if (loginUser(m, p)) {
+          document.getElementById('login-msg').textContent = '';
+          updateAuthDisplay();
+        } else {
+          document.getElementById('login-msg').textContent = 'Invalid credentials';
+        }
+      });
+      updateAuthDisplay();
+    });
+
+    // ask for admin password; hard-coded for demo purposes
+    const isAdmin = prompt('Enter admin password to view results:') === 'admin123';
+
+    function markVoted() {
+      if (!currentUser) return;
+      currentUser.voted = true;
+      const users = loadUsers();
+      if (users[currentUser.matric]) {
+        users[currentUser.matric].voted = true;
+        saveUsers(users);
+      }
+      document.getElementById('vote-msg').textContent = 'You have already voted.';
+      if (isAdmin) renderAdminPanel();
+    }
+
+    function renderAdminPanel() {
+      const panel = document.getElementById('admin-panel');
+      const resultsDiv = document.getElementById('admin-results');
+      const list = document.getElementById('voter-list');
+      panel.style.display = '';
+      resultsDiv.innerHTML = `<p>Abdulrahman Major: ${counts['abdulrahman-major']}<br />
+                              Usman Salai: ${counts['usman-salai']}<br />
+                              Abbaty Lambijo: ${counts['abbaty-lambijo']}</p>`;
+      const users = loadUsers();
+      list.innerHTML = '';
+      Object.keys(users).forEach(m => {
+        const u = users[m];
+        const item = document.createElement('li');
+        item.textContent = `${u.username} (${m}) – ${u.voted ? 'voted' : 'not voted'}`;
+        list.appendChild(item);
+      });
+    }
+    const counts = {
+      'abdulrahman-major': 0,
+      'usman-salai': 0,
+      'abbaty-lambijo': 0
+    };
+
+    // hide results unless admin
+    if (!isAdmin) {
+      document.addEventListener('DOMContentLoaded', () => {
+        const res = document.getElementById('results');
+        if (res) res.style.display = 'none';
+      });
+    }
+
+    function updateDisplay() {
+      document.getElementById('count-abdulrahman-major').textContent = counts['abdulrahman-major'];
+      document.getElementById('count-usman-salai').textContent = counts['usman-salai'];
+      document.getElementById('count-abbaty-lambijo').textContent = counts['abbaty-lambijo'];
+    }
+
+    document.getElementById('vote-abdulrahman-major').addEventListener('click', () => {
+      if (!currentUser) return alert('Please login to vote');
+      if (currentUser.voted) return alert('You have already voted');
+      counts['abdulrahman-major']++;
+      markVoted();
+      updateDisplay();
+    });
+
+    document.getElementById('vote-usman-salai').addEventListener('click', () => {
+      if (!currentUser) return alert('Please login to vote');
+      if (currentUser.voted) return alert('You have already voted');
+      counts['usman-salai']++;
+      markVoted();
+      updateDisplay();
+    });
+
+    document.getElementById('vote-abbaty-lambijo').addEventListener('click', () => {
+      if (!currentUser) return alert('Please login to vote');
+      if (currentUser.voted) return alert('You have already voted');
+      counts['abbaty-lambijo']++;
+      markVoted();
+      updateDisplay();
+    });
+    // Initialize
+    updateDisplay();
+
+    // ============= TEST SUITE =============
+    const testResults = [];
+
+    function test(description, fn) {
+      try {
+        fn();
+        testResults.push({ description, passed: true });
+      } catch (err) {
+        testResults.push({ description, passed: false, error: err.message });
+      }
+    }
+
+    function assert(condition, message) {
+      if (!condition) throw new Error(message);
+    }
+
+    // Test 1: Verify all buttons exist
+    test('All vote buttons exist', () => {
+      assert(document.getElementById('vote-abdulrahman-major'), 'Missing button: abdulrahman-major');
+      assert(document.getElementById('vote-usman-salai'), 'Missing button: usman-salai');
+      assert(document.getElementById('vote-abbaty-lambijo'), 'Missing button: abbaty-lambijo');
+    });
+
+    // Test 2: Verify all counter spans exist
+    test('All counter spans exist', () => {
+      assert(document.getElementById('count-abdulrahman-major'), 'Missing counter: abdulrahman-major');
+      assert(document.getElementById('count-usman-salai'), 'Missing counter: usman-salai');
+      assert(document.getElementById('count-abbaty-lambijo'), 'Missing counter: abbaty-lambijo');
+    });
+
+    // Test 3: Initial counts are zero
+    test('Initial counts are zero', () => {
+      assert(counts['abdulrahman-major'] === 0, 'abdulrahman-major count not zero');
+      assert(counts['usman-salai'] === 0, 'usman-salai count not zero');
+      assert(counts['abbaty-lambijo'] === 0, 'abbaty-lambijo count not zero');
+    });
+
+    // Test 4: Clicking button increments count
+    test('Clicking abdulrahman-major button increments count', () => {
+      document.getElementById('vote-abdulrahman-major').click();
+      assert(counts['abdulrahman-major'] === 1, 'Count not incremented');
+      assert(document.getElementById('count-abdulrahman-major').textContent === '1', 'Display not updated');
+    });
+
+    // Test 5: Multiple clicks
+    test('Multiple clicks increment correctly', () => {
+      document.getElementById('vote-usman-salai').click();
+      document.getElementById('vote-usman-salai').click();
+      document.getElementById('vote-usman-salai').click();
+      assert(counts['usman-salai'] === 3, 'Count not incremented correctly');
+      assert(document.getElementById('count-usman-salai').textContent === '3', 'Display not updated');
+    });
+
+    // Test 6: Independent counters
+    test('Counters are independent', () => {
+      document.getElementById('vote-abbaty-lambijo').click();
+      assert(counts['abbaty-lambijo'] === 1, 'abbaty-lambijo count wrong');
+      assert(counts['abdulrahman-major'] === 1, 'Other counts affected');
+      assert(counts['usman-salai'] === 3, 'Other counts affected');
+    });
+
+    // Test 7: Display format is correct
+    test('Display format shows correct values', () => {
+      const abText = document.getElementById('count-abdulrahman-major').textContent;
+      const usText = document.getElementById('count-usman-salai').textContent;
+      const abText2 = document.getElementById('count-abbaty-lambijo').textContent;
+      assert(abText === '1', `Abdulrahman display: expected 1, got ${abText}`);
+      assert(usText === '3', `Usman display: expected 3, got ${usText}`);
+      assert(abText2 === '1', `Abbaty display: expected 1, got ${abText2}`);
+    });
+
+    // Render test results
+    setTimeout(() => {
+      const output = document.getElementById('test-output');
+      if (!isAdmin) {
+        output.innerHTML = '<em>Admin only: test results hidden</em>';
+        return;
+      }
+      let html = '';
+
+      testResults.forEach((result, idx) => {
+        const status = result.passed ? '<span class="pass">✓ PASS</span>' : '<span class="fail">✗ FAIL</span>';
+        const error = result.error ? ` - ${result.error}` : '';
+        html += `<div class="test-result">${idx + 1}. ${status} ${result.description}${error}</div>`;
+      });
+
+      const passCount = testResults.filter(r => r.passed).length;
+      const totalCount = testResults.length;
+      const summary = `<strong>${passCount}/${totalCount} tests passed</strong>`;
+
+      output.innerHTML = summary + '<hr />' + html;
+    }, 100);
+  </script>
+  
+  <!-- Design credit footer -->
+  <div id="credit-footer">Design by A. Major</div>
+
+</body>
+</html>
